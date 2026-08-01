@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>여름 카페 - 주방 모니터</title>
+    <!-- 파이어베이스 라이브러리 불러오기 -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    
+    <style>
+        body { font-family: 'Apple SD Gothic Neo', sans-serif; background-color: #212529; color: white; margin: 0; padding: 20px; }
+        h1 { text-align: center; margin-top: 0; color: #f8f9fa; border-bottom: 2px solid #495057; padding-bottom: 15px; }
+        .order-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+        
+        .order-card { background: #343a40; border-radius: 10px; padding: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); border-top: 5px solid #ffc107; display: flex; flex-direction: column; }
+        .order-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 1px solid #495057; padding-bottom: 10px; }
+        .order-num { font-size: 28px; font-weight: bold; color: #ffc107; }
+        .order-time { font-size: 16px; color: #adb5bd; }
+        
+        .order-items { flex: 1; margin-bottom: 20px; }
+        .item-line { font-size: 22px; padding: 8px 0; }
+        .category-badge { font-size: 14px; padding: 3px 8px; border-radius: 5px; margin-right: 10px; }
+        .badge-drink { background: #0d6efd; }
+        .badge-snack { background: #198754; }
+        
+        .complete-btn { background: #198754; color: white; border: none; padding: 15px; font-size: 20px; font-weight: bold; border-radius: 8px; cursor: pointer; transition: 0.2s; }
+        .complete-btn:hover { background: #157347; }
+        
+        .empty-message { text-align: center; font-size: 24px; color: #adb5bd; margin-top: 50px; grid-column: 1 / -1; }
+    </style>
+</head>
+<body>
+    <h1>👨‍🍳 실시간 주문 현황</h1>
+    <div class="order-grid" id="orderGrid">
+        <!-- 주문 목록이 실시간으로 여기에 렌더링됩니다 -->
+    </div>
+
+    <script>
+        // ★★★ 여기에 본인의 파이어베이스 설정을 똑같이 붙여넣으세요 ★★★
+        const firebaseConfig = { 
+            apiKey: "AIzaSyBxElX6d3pAX3xgSm4VjsmPB1RQbu68HpU", 
+            authDomain: "summer-project-2-cde8e.firebaseapp.com", 
+            databaseURL: "https://summer-project-2-cde8e-default-rtdb.firebaseio.com/", 
+            projectId: "summer-project-2-cde8e", 
+            storageBucket: "summer-project-2-cde8e.firebasestorage.app", 
+            messagingSenderId: "889024644063", 
+            appId: "1:889024644063:web:bdf9c51841ee33a240ba6a"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // 실시간 데이터 수신 대기 (orders 경로에 변화가 생길 때마다 실행됨)
+        db.ref('orders').on('value', (snapshot) => {
+            const grid = document.getElementById('orderGrid');
+            grid.innerHTML = ''; // 화면 초기화
+            
+            const data = snapshot.val();
+            
+            if (!data) {
+                grid.innerHTML = '<div class="empty-message">대기 중인 주문이 없습니다.</div>';
+                return;
+            }
+
+            // 고유 ID(키)와 주문 데이터를 배열로 만들어서 화면에 그리기
+            Object.entries(data).forEach(([key, order]) => {
+                const card = document.createElement('div');
+                card.className = 'order-card';
+                
+                // 메뉴 목록 HTML 생성 (음료와 다과 색상 구분)
+                let itemsHtml = '';
+                order.items.forEach(item => {
+                    const badgeClass = item.category === 'drink' ? 'badge-drink' : 'badge-snack';
+                    const badgeText = item.category === 'drink' ? '음료' : '다과';
+                    itemsHtml += `<div class="item-line"><span class="category-badge ${badgeClass}">${badgeText}</span>${item.name}</div>`;
+                });
+
+                card.innerHTML = `
+                    <div class="order-header">
+                        <span class="order-num">#${order.orderNumber}</span>
+                        <span class="order-time">${order.time}</span>
+                    </div>
+                    <div class="order-items">
+                        ${itemsHtml}
+                    </div>
+                    <!-- 완료 버튼을 누르면 해당 키(key)의 데이터를 삭제 -->
+                    <button class="complete-btn" onclick="completeOrder('${key}')">✔ 준비 완료</button>
+                `;
+                grid.appendChild(card);
+            });
+        });
+
+        // 주문 완료 처리 (데이터베이스에서 삭제)
+        function completeOrder(orderKey) {
+            if(confirm('이 주문을 완료 처리하시겠습니까?')) {
+                db.ref('orders/' + orderKey).remove();
+            }
+        }
+    </script>
+</body>
+</html>
