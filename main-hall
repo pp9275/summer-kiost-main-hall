@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>여름 카페 키오스크 (주문용)</title>
+    <!-- 파이어베이스 라이브러리 불러오기 -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    
+    <style>
+        /* 이전과 동일한 스타일 */
+        body { font-family: 'Apple SD Gothic Neo', sans-serif; margin: 0; padding: 0; display: flex; height: 100vh; background-color: #f0f4f8; user-select: none; -webkit-user-select: none; overflow: hidden; }
+        .menu-section { flex: 2; display: flex; flex-direction: column; background-color: #f0f4f8; }
+        .tabs { display: flex; background: #fff; padding: 15px 20px 0 20px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); z-index: 10; }
+        .tab-btn { flex: 1; padding: 20px; font-size: 26px; font-weight: bold; background: #e9ecef; border: none; border-radius: 15px 15px 0 0; margin: 0 10px; cursor: pointer; color: #555; transition: 0.2s; }
+        .tab-btn.active { background: #007aff; color: white; }
+        .menu-list { flex: 1; padding: 25px; overflow-y: auto; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px; }
+        .card { background: #fff; padding: 45px 20px; border-radius: 15px; text-align: center; box-shadow: 0 4px 10px rgba(0,0,0,0.08); cursor: pointer; border: 3px solid transparent; transition: 0.1s; display: flex; align-items: center; justify-content: center; }
+        .card:active { transform: scale(0.95); border-color: #007aff; background-color: #f0f8ff; }
+        .card h3 { margin: 0; font-size: 32px; color: #111; word-break: keep-all; line-height: 1.3; }
+        .cart-section { flex: 1; background-color: #fff; border-left: 2px solid #ddd; padding: 25px; display: flex; flex-direction: column; box-shadow: -4px 0 15px rgba(0,0,0,0.05); z-index: 10; }
+        .cart-section h2 { margin-top: 0; font-size: 32px; color: #222; text-align: center; padding-bottom: 15px; border-bottom: 3px solid #333; }
+        .cart-items { flex: 1; overflow-y: auto; margin-bottom: 20px; padding-right: 10px; }
+        .cart-item { display: flex; justify-content: space-between; align-items: center; padding: 20px 0; border-bottom: 2px solid #eee; }
+        .item-info { font-size: 28px; font-weight: bold; color: #333; }
+        .delete-btn { background: #ff3b30; color: white; border: none; border-radius: 10px; padding: 12px 20px; font-size: 22px; font-weight: bold; cursor: pointer; }
+        .total-box { background: #f8f9fa; padding: 20px; border-radius: 15px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center;}
+        .total-text { font-size: 26px; color: #555; font-weight: bold; }
+        .total-count { font-size: 38px; font-weight: bold; color: #007aff; }
+        .pay-btn { background-color: #007aff; color: white; border: none; padding: 30px; font-size: 32px; font-weight: bold; border-radius: 15px; cursor: pointer; width: 100%; box-shadow: 0 4px 10px rgba(0,122,255,0.3); }
+        .pay-btn:active { background-color: #005bb5; transform: translateY(2px); }
+        .pay-btn:disabled { background-color: #ccc; box-shadow: none; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+    <div class="menu-section">
+        <div class="tabs">
+            <button class="tab-btn active" onclick="changeTab('drink')" id="tab-drink">🥤 마실 것 (음료)</button>
+            <button class="tab-btn" onclick="changeTab('snack')" id="tab-snack">🍪 먹을 것 (다과)</button>
+        </div>
+        <div class="menu-list">
+            <div class="grid" id="menuGrid"></div>
+        </div>
+    </div>
+    
+    <div class="cart-section">
+        <h2>주문 내역</h2>
+        <div class="cart-items" id="cartItems"></div>
+        <div class="total-box">
+            <span class="total-text">선택한 메뉴 수</span>
+            <span class="total-count"><span id="totalCount">0</span>개</span>
+        </div>
+        <button class="pay-btn" id="payBtn" onclick="checkout()" disabled>🛎️ 주문 완료하기</button>
+    </div>
+
+    <script>
+        // ★★★ 여기에 본인의 파이어베이스 설정을 붙여넣으세요 ★★★
+        const firebaseConfig = {
+            apiKey: "AIzaSyBxElX6d3pAX3xgSm4VjsmPB1RQbu68HpU",
+            authDomain: "summer-project-2-cde8e.firebaseapp.com",
+            databaseURL: "https://summer-project-2-cde8e-default-rtdb.firebaseio.com/", 
+            projectId: "summer-project-2-cde8e", 
+            storageBucket: "summer-project-2-cde8e.firebasestorage.app", 
+            messagingSenderId: "889024644063", 
+            appId: "1:889024644063:web:bdf9c51841ee33a240ba6a" 
+        };
+        // 파이어베이스 초기화
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        const menuData = [
+            { id: 1, name: '맥심 커피', category: 'drink' }, { id: 2, name: '카누 블랙', category: 'drink' },
+            { id: 3, name: '제로 아이스티', category: 'drink' }, { id: 4, name: '오렌지 주스', category: 'drink' },
+            { id: 5, name: '알로에 주스', category: 'drink' }, { id: 6, name: '달콤한 약과', category: 'snack' },
+            { id: 7, name: '바삭한 유과', category: 'snack' }, { id: 8, name: '종합 한과', category: 'snack' },
+            { id: 9, name: '대롱 과자', category: 'snack' }, { id: 10, name: '복숭아', category: 'snack' },
+            { id: 11, name: '샤인머스켓', category: 'snack' }, { id: 12, name: '시원한 화채', category: 'snack' }
+        ];
+        
+        let cart = [];
+        let currentCategory = 'drink';
+
+        function changeTab(category) {
+            currentCategory = category;
+            document.getElementById('tab-drink').classList.remove('active');
+            document.getElementById('tab-snack').classList.remove('active');
+            document.getElementById('tab-' + category).classList.add('active');
+            renderMenu();
+        }
+
+        function renderMenu() {
+            const grid = document.getElementById('menuGrid');
+            grid.innerHTML = ''; 
+            const filteredMenu = menuData.filter(item => item.category === currentCategory);
+            filteredMenu.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'card';
+                div.innerHTML = `<h3>${item.name}</h3>`;
+                div.onclick = () => addToCart(item);
+                grid.appendChild(div);
+            });
+        }
+
+        function addToCart(item) {
+            cart.push(item);
+            updateCart();
+        }
+
+        function updateCart() {
+            const cartItems = document.getElementById('cartItems');
+            const totalCount = document.getElementById('totalCount');
+            const payBtn = document.getElementById('payBtn');
+            cartItems.innerHTML = '';
+
+            cart.forEach((item, index) => {
+                cartItems.innerHTML += `
+                    <div class="cart-item">
+                        <span class="item-info">${item.name}</span>
+                        <button class="delete-btn" onclick="removeFromCart(${index})">빼기</button>
+                    </div>
+                `;
+            });
+            totalCount.innerText = cart.length;
+            payBtn.disabled = cart.length === 0;
+        }
+
+        function removeFromCart(index) {
+            cart.splice(index, 1);
+            updateCart();
+        }
+
+        // 파이어베이스로 주문 데이터 전송
+        function checkout() {
+            if(cart.length === 0) return;
+            
+            // 주문 번호 생성 (100~999 랜덤)
+            const orderNumber = Math.floor(Math.random() * 900) + 100;
+            const timestamp = new Date().toLocaleTimeString('ko-KR');
+
+            const orderData = {
+                orderNumber: orderNumber,
+                time: timestamp,
+                items: cart
+            };
+
+            // 'orders' 라는 경로에 데이터 추가
+            db.ref('orders').push(orderData)
+              .then(() => {
+                  alert(`주문이 완료되었습니다!\n주문번호: [ ${orderNumber} ]\n\n자리에서 잠시만 기다려주세요.`);
+                  cart = [];
+                  updateCart();
+                  changeTab('drink'); 
+              })
+              .catch((error) => {
+                  alert('주문 전송에 실패했습니다. 인터넷 연결을 확인해주세요.');
+                  console.error(error);
+              });
+        }
+
+        renderMenu();
+    </script>
+</body>
+</html>
